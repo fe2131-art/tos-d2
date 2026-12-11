@@ -1,0 +1,170 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official D2 image
+    # (terrastruct/d2 on Docker
+    # Hub, the project's own
+    # image), version-pinned to
+    # the v0.10.1 tag for amd64
+    # and arm64 (verified from
+    # the registry manifest), not
+    # latest. The image is
+    # bundled unmodified. D2 is
+    # MPL-2.0 licensed, bundled
+    # dependencies under their
+    # own licences, and the D2
+    # and Terrastruct names are
+    # trademarks of their owners
+    # (see the .lang, disclosed
+    # in all 26 languages).
+    # This package runs the D2
+    # watch preview server for
+    # one diagram file,
+    # diagram.d2, in the app
+    # data folder (seeded with
+    # a small sample on first
+    # start, never overwritten).
+    # Edit diagram.d2 in the app
+    # data folder and the
+    # preview recompiles it to
+    # diagram.svg in the same
+    # folder and live-reloads
+    # (verified live). There is
+    # no diagram editor in the
+    # web page and no database.
+    image: terrastruct/d2:v0.10.1
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The app data folder is
+    # mounted as the image's
+    # working directory
+    # /home/debian/src and holds
+    # diagram.d2 (your diagram
+    # source) and the generated
+    # diagram.svg. Privacy: the
+    # files stay in this folder
+    # on the NAS; anyone who can
+    # read the app data folder
+    # or use the preview token
+    # can see the diagram.
+    # Deleting the app data
+    # folder deletes the diagram
+    # (disclosed in all 26
+    # languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/home/debian/src
+    # Watch preview (8080 inside
+    # the container) at
+    # http://<NAS>:18439/.
+    # Authentication: upstream
+    # D2 watch mode always
+    # generates a random access
+    # token (32 random bytes)
+    # on every start; there is
+    # no fixed or packaged
+    # credential and no way to
+    # set or disable the token.
+    # Requests without the token
+    # get HTTP 403 (verified
+    # live). Read the current
+    # token from the container
+    # log line "listening on
+    # http://.../?token=..." and
+    # open
+    # http://<NAS>:18439/?token=
+    # <token> once; the server
+    # then sets a cookie. The
+    # token changes on every
+    # restart. Keep the token
+    # secret and use this only
+    # on a trusted LAN (or
+    # behind a VPN /
+    # authenticating HTTPS
+    # reverse proxy); the
+    # traffic is plain HTTP.
+    # Only this one host port is
+    # published.
+    ports:
+      - "18439:8080"
+    # No credential is packaged;
+    # HOST, PORT and BROWSER
+    # repeat the official
+    # image's own defaults, plus
+    # the timezone and a
+    # loopback proxy bypass.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+      - HOST=0.0.0.0
+      - PORT=8080
+      - BROWSER=false
+    # Explicit unprivileged user,
+    # matching the official
+    # image's own user (debian,
+    # uid/gid 1001, verified
+    # live); the server does not
+    # run as root and needs no
+    # privileged mode, host
+    # networking or device
+    # access. The data folder
+    # must be writable by this
+    # user. Note the upstream
+    # image also contains sudo
+    # and fixuid for its debian
+    # user (unmodified upstream
+    # image).
+    user: "1001:1001"
+    # Seed diagram.d2 only if it
+    # is missing or empty, then
+    # hand over to the image's
+    # own entrypoint
+    # (/usr/local/bin/
+    # entrypoint.sh, which runs
+    # fixuid and dumb-init d2)
+    # in watch mode on
+    # 0.0.0.0:8080.
+    # --allow-private-network=
+    # false stops remote image
+    # assets referenced by the
+    # diagram from reaching
+    # private, loopback or
+    # link-local addresses.
+    entrypoint: ["sh", "-c", "mkdir -p /home/debian/src; if [ ! -s /home/debian/src/diagram.d2 ]; then printf 'direction: right\\nStart -> Diagram\\nDiagram -> Preview\\n' > /home/debian/src/diagram.d2; fi; exec /usr/local/bin/entrypoint.sh --watch --host 0.0.0.0 --port 8080 --allow-private-network=false /home/debian/src/diagram.d2"]
+    # Third-party API
+    # disclosure: D2 sends no
+    # telemetry, but upstream
+    # states it periodically
+    # checks GitHub for version
+    # updates. If the diagram
+    # author references remote
+    # images or icons by URL
+    # (for example
+    # icons.d2lang.com), the
+    # server fetches those URLs
+    # when compiling; private
+    # network targets are
+    # blocked above. The seeded
+    # sample diagram references
+    # no external URL. This is
+    # disclosed in the .lang in
+    # all 26 languages.
+    # Healthcheck: the watch
+    # server answers HTTP 403
+    # to tokenless requests by
+    # design (verified live), so
+    # a 403 from curl (shipped
+    # in the image) proves the
+    # server is up without
+    # needing the random token.
+    healthcheck:
+      test: ["CMD", "sh", "-c", "test \"$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)\" = \"403\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+x-app-meta:
+  web:
+    port: 18439
+    protocol: http
